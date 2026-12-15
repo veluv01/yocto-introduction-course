@@ -1,0 +1,8 @@
+Native execution host architecture: aarch64
+Native execution host C runtime: glibc 2.36
+No QEMU used; the two artifacts were copied into one staging directory.
+$ mkdir -p ../arm64-run
+$ cp hello libmessage.so ../arm64-run/
+$ (cd ../arm64-run && ./hello)
+Hello from a shared library!
+Program exit status: 0

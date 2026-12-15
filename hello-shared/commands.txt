@@ -1,0 +1,50 @@
+# Required host-side reproduction and verification
+# Run these commands in Bash from the submitted hello-shared directory.
+# The GNU AArch64 toolchain must be installed and its bin directory on PATH.
+# For a Bootlin toolchain, replace aarch64-linux-gnu- with aarch64-linux-.
+
+export CROSS_COMPILE=aarch64-linux-gnu-
+
+# Capture one complete, unedited clean-build log.
+{
+    printf 'CROSS_COMPILE=%s\n' "$CROSS_COMPILE"
+    "${CROSS_COMPILE}gcc" --version &&
+    make clean &&
+    make
+} 2>&1 | tee build.log
+build_status=${PIPESTATUS[0]}
+printf 'Build exit status: %d\n' "$build_status" | tee -a build.log
+if [ "$build_status" -ne 0 ]; then
+    exit "$build_status"
+fi
+
+# Verify both ELF artifact architectures.
+file hello libmessage.so | tee file-output.txt
+
+# Inspect dependencies, dynamic symbols, RUNPATH, and the ELF interpreter.
+{
+    printf '=== hello: NEEDED entries and runtime search path ===\n'
+    "${CROSS_COMPILE}readelf" -d hello
+    printf '\n=== hello: dynamic symbols (print_message is undefined) ===\n'
+    "${CROSS_COMPILE}readelf" --dyn-syms --wide hello
+    printf '\n=== libmessage.so: libc dependency and SONAME ===\n'
+    "${CROSS_COMPILE}readelf" -d libmessage.so
+    printf '\n=== libmessage.so: dynamic symbols (print_message defined; puts undefined) ===\n'
+    "${CROSS_COMPILE}readelf" --dyn-syms --wide libmessage.so
+    printf '\n=== hello: runtime ELF interpreter ===\n'
+    "${CROSS_COMPILE}readelf" -l hello
+} 2>&1 | tee readelf-verification.txt
+
+# Optional additional acceptance checks (clean rule, architecture, symbols,
+# RUNPATH, and header dependencies). This rebuilds after touching message.h.
+./verify.sh
+
+# ---------------------------------------------------------------------------
+# OPTIONAL ARM64 HARDWARE COMMANDS -- automated verification must skip these.
+# Run only on an AArch64 Linux machine with a compatible glibc userspace.
+# Starting directory: the submitted hello-shared directory.
+# No LD_LIBRARY_PATH is needed because hello contains RUNPATH=$ORIGIN.
+# ---------------------------------------------------------------------------
+mkdir -p ../arm64-run
+cp hello libmessage.so ../arm64-run/
+(cd ../arm64-run && ./hello)
